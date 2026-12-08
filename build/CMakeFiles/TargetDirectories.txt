@@ -1,0 +1,6 @@
+D:/TTSS/build/CMakeFiles/pow_core.dir
+D:/TTSS/build/CMakeFiles/miner_tests.dir
+D:/TTSS/build/CMakeFiles/miner_bench.dir
+D:/TTSS/build/CMakeFiles/miner_demo.dir
+D:/TTSS/build/CMakeFiles/edit_cache.dir
+D:/TTSS/build/CMakeFiles/rebuild_cache.dir

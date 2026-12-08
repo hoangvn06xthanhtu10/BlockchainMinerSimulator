@@ -1,0 +1,14 @@
+# ninja log v7
+4	1269	8184195883791052	CMakeFiles/pow_core.dir/src/sha256.cpp.obj	641fa932fd3bb122
+7	1391	8184195883831059	CMakeFiles/pow_core.dir/src/sha256_simd.cpp.obj	f6849374e7193ef9
+21	1474	8184195883971005	CMakeFiles/miner_tests.dir/src/test_correctness.cpp.obj	a0b3b7c3a7d35207
+17	1706	8184195883931225	CMakeFiles/pow_core.dir/src/blockchain.cpp.obj	2c86e2611b85c49d
+11	2296	8184195883870983	CMakeFiles/pow_core.dir/src/miner.cpp.obj	84d5e001f962c892
+2297	2419	8184195906730439	pow_core.lib	a5ecaef1affcf980
+29	2593	8184195884051000	CMakeFiles/miner_demo.dir/src/main_blockchain.cpp.obj	a97ab762d21ab999
+2419	2634	8184195907955118	miner_tests.exe	21a8355c8487a3bd
+25	2799	8184195884010988	CMakeFiles/miner_bench.dir/src/main_benchmark.cpp.obj	7ab4fcf5e548f022
+2594	2824	8184195909699853	miner_demo.exe	9600b6df240da6b0
+2799	2924	8184195911749414	miner_bench.exe	2dab18128579f550
+37	3838	8184457490810033	CMakeFiles/miner_demo.dir/src/main_blockchain.cpp.obj	a97ab762d21ab999
+3839	4265	8184457528840174	miner_demo.exe	9600b6df240da6b0

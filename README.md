@@ -44,7 +44,7 @@ d:\TTSS\
    - Hỗ trợ cả chia bước nhảy vòng (**Cyclic Striding**: `tid, tid + P, ...`) và chia khối (**Chunking** qua `#pragma omp for`).
    - Đối chiếu thực nghiệm giữa **`#pragma omp cancel for`** (`OMP_CANCELLATION=true`, kết nối trực tiếp ABI `__kmpc_cancel` của LLVM `libomp` trên MSVC và directive chuẩn trên GCC/Clang) với cờ nguyên tử **`std::atomic<bool>`** (`memory_order_seq_cst` vs `memory_order_relaxed`) theo chu kỳ kiểm tra $K \in [1, 65536]$.
 2. **Tối ưu Midstate trên Header 80-byte Chuẩn Bitcoin**:
-   - Tiền xử lý một lần duy nhất trạng thái SHA-256 của khối 64 byte bất biến đầu tiên (`Version`, `DifficultyBits`, `PrevHash`, 28 byte đầu của `MerkleRoot`). Các luồng OpenMP chỉ nén khối 64 byte thứ hai chứa `Nonce`, giúp **tăng tốc ~2.0–2.1 lần** trên Single SHA-256 và **~1.52 lần** trên Double SHA-256d.
+   - Tiền xử lý một lần duy nhất trạng thái SHA-256 của khối 64 byte bất biến đầu tiên (`Version`, `DifficultyBits`, `PrevHash`, 28 byte đầu của `MerkleRoot`). Các luồng OpenMP chỉ nén khối 64 byte thứ hai chứa `Nonce`, giúp **tăng tốc 2.02–2.14 lần** trên Single SHA-256 và **1.56 lần** trên Double SHA-256d.
 3. **Cô lập & Triệt tiêu Hiện tượng False Sharing (`alignas(64)`)**:
    - Đặt cấu trúc thống kê của mỗi luồng (`AlignedThreadStats`) nằm trọn trên một đường cache L1/L2 riêng biệt 64 byte (`static_assert(sizeof(AlignedThreadStats) == 64)`), kết hợp cộng dồn trên thanh ghi cục bộ để triệt tiêu lưu lượng vô hiệu hóa đường cache theo giao thức MESI.
 4. **Song song Hóa 2 Tầng (OpenMP Multi-Threading + Vector SIMD 8-Way)**:

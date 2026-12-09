@@ -546,7 +546,7 @@ def make_fig4_early_termination(results_dir: Path, charts_dir: Path):
         xs = [math.log2(v) for v in s["check_interval"]]
         c.plot_line(xs, s["hashrate_mhs"].tolist(), mx_l, my_l, col)
 
-    c.draw_legend(102, 495, [(lbl, col, False) for _, _, lbl, col in series_l])
+    c.draw_legend(145, 505, [(lbl, col, False) for _, _, lbl, col in series_l])
 
     # Right Panel: MidstateAvx2 ChunkedOmpFor Elapsed Time (ms) & Overshoot Trade-off across K=8..65536
     sub_avx_chunk = sub_avx[sub_avx["partition"] == "ChunkedOmpFor"].copy()
@@ -559,14 +559,16 @@ def make_fig4_early_termination(results_dir: Path, charts_dir: Path):
     )
     ks_a = sorted(sub_avx_chunk["check_interval"].unique())
     xticks_r = [(math.log2(k), str(k)) for k in ks_a]
-    ylo_r, yhi_r, yticks_r = nice_linear_ticks(0.0, sub_avx_chunk["elapsed_ms"].max() * 1.18, 7, "{:.0f}")
+    ylo_r, yhi_r, yticks_r = nice_linear_ticks(0.0, sub_avx_chunk["elapsed_ms"].max() * 1.18, 7, "{:.1f}")
     mx_r, my_r = c.draw_axes_ticks(rect_r, xticks_r, yticks_r, math.log2(min(ks_a)) - 0.4, math.log2(max(ks_a)) + 0.4, ylo_r, yhi_r)
 
     # Highlight optimal sweet-spot band K in [1024, 4096]
+    sweet_df = sub_avx_chunk[sub_avx_chunk["check_interval"].isin([1024, 4096])]
+    best_sweet_ms = float(sweet_df["elapsed_ms"].min()) if not sweet_df.empty else float(sub_avx_chunk["elapsed_ms"].min())
     sx0, sx1 = mx_r(math.log2(1024)), mx_r(math.log2(4096))
     c.draw.rectangle([sx0, c.S(116), sx1, c.S(624)], fill=(232, 246, 238))
     mx_r, my_r = c.draw_axes_ticks(rect_r, xticks_r, yticks_r, math.log2(min(ks_a)) - 0.4, math.log2(max(ks_a)) + 0.4, ylo_r, yhi_r)
-    c.draw.text((sx0 + c.S(4), c.S(255)), "Vùng tối ưu\nK=1024..4096\n(6.16 ms)", fill=PALETTE["green"], font=c.font_annot)
+    c.draw.text((sx0 + c.S(4), c.S(255)), f"Vùng tối ưu\nK=1024..4096\n({best_sweet_ms:.2f} ms)", fill=PALETTE["green"], font=c.font_annot)
 
     series_r = [
         ("OmpCancel", "ChunkedOmpFor", "AVX2 + #pragma omp cancel for", PALETTE["red"]),
@@ -617,22 +619,34 @@ def make_fig5_false_sharing(results_dir: Path, charts_dir: Path):
 
     c.draw_legend(98, 130, [(lbl, col, False) for _, lbl, col in modes])
 
-    # Right Panel: Speedup Ratio over FalseSharingPacked
+    # Right Panel: Absolute Hashrate Gain (+MH/s) & Speedup Ratio over FalseSharingPacked
     rect_r = (755, 115, 1280, 610)
-    c.draw_panel_box(rect_r, "B. Hệ số Phục hồi Hiệu năng nhờ Loại bỏ False Sharing", "Số luồng OpenMP (p)", "Tỷ lệ Tăng tốc so với Packed 8-Byte (×)")
-    ylo_r, yhi_r, yticks_r = nice_linear_ticks(0.8, max(2.0, df["speedup_vs_packed"].max() * 1.15), 6, "{:.2f}x")
+    c.draw_panel_box(rect_r, "B. Tỷ lệ Cải thiện Hiệu năng nhờ Loại bỏ False Sharing", "Số luồng OpenMP (p)", "Tỷ lệ Tăng tốc so với Packed 8-Byte (×)")
+    max_ratio = float(df["speedup_vs_packed"].max())
+    min_ratio = float(df["speedup_vs_packed"].min())
+    pad_top = max(1.10, max_ratio + 0.04)
+    pad_bot = min(0.94, min_ratio - 0.02)
+    ylo_r, yhi_r, yticks_r = nice_linear_ticks(pad_bot, pad_top, 6, "{:.2f}x")
     mx_r, my_r = c.draw_axes_ticks(rect_r, xticks, yticks_r, 0.5, max_t + 1.0, ylo_r, yhi_r)
 
-    for cm, lbl, col in modes:
+    for idx_cm, (cm, lbl, col) in enumerate(modes):
         sub = df[df["counter_mode"] == cm].sort_values("threads")
         if sub.empty:
             continue
         c.plot_line(sub["threads"].tolist(), sub["speedup_vs_packed"].tolist(), mx_r, my_r, col)
-        if cm != "FalseSharingPacked":
+        if cm == "Aligned64PerStepStore":
+            last_r = sub.iloc[-1]
+            packed_last = float(df[(df["counter_mode"] == "FalseSharingPacked") & (df["threads"] == last_r["threads"])]["hashrate_mhs"].iloc[0])
+            delta_mhs = float(last_r["hashrate_mhs"]) - packed_last
+            px, py = mx_r(float(last_r["threads"])), my_r(float(last_r["speedup_vs_packed"]))
+            tag = f"+{delta_mhs:.1f} MH/s ({last_r['speedup_vs_packed']:.2f}x @ {int(last_r['threads'])}T)"
+            tw, _ = c.text_size(tag, c.font_annot)
+            c.draw.text((px - tw - c.S(4), py - c.S(22)), tag, fill=col, font=c.font_annot)
+        elif cm == "Aligned64Batched":
             peak = sub.loc[sub["speedup_vs_packed"].idxmax()]
             px, py = mx_r(float(peak["threads"])), my_r(float(peak["speedup_vs_packed"]))
             tag = f"{peak['speedup_vs_packed']:.2f}x @ {int(peak['threads'])}T"
-            c.draw.text((px - c.S(35), py - c.S(22)), tag, fill=col, font=c.font_annot)
+            c.draw.text((px - c.S(32), py + c.S(10)), tag, fill=col, font=c.font_annot)
 
     c.save(charts_dir / "fig5_false_sharing.png")
 
@@ -695,8 +709,8 @@ def make_fig6_scheduling_hybrid(results_dir: Path, charts_dir: Path):
     rect_r = (755, 115, 1340, 610)
     c.draw_panel_box(
         rect_r,
-        "B. Khối lượng Băm mỗi Luồng (Static vs Dynamic 16384 vs Guided 4096)",
-        "Thứ tự Luồng theo Tốc độ Thực thi (24 luồng chia sẻ nhân vs 8 luồng độc quyền nhân)",
+        "B. Phân bổ Phép Băm mỗi Luồng trên CPU Lai (Static vs Dynamic vs Guided)",
+        "Thứ tự Luồng theo Tốc độ Nhân (Trái: E-cores & SMT chia sẻ | Phải: P-cores xung cao)",
         "Khối lượng Băm mỗi Luồng (Triệu Hashes)",
     )
 
@@ -704,17 +718,23 @@ def make_fig6_scheduling_hybrid(results_dir: Path, charts_dir: Path):
     dy_sub = th_df[th_df["policy_label"] == "dynamic_16384"].sort_values("hashes").reset_index(drop=True)
     gd_sub = th_df[th_df["policy_label"] == "guided_4096"].sort_values("hashes").reset_index(drop=True)
 
-    max_th_m = max(th_df["hashes"].max() / 1e6 * 1.18, 1.0)
+    min_dy_m = float(dy_sub["hashes"].min()) / 1e6 if not dy_sub.empty else 7.4
+    max_dy_m = float(dy_sub["hashes"].max()) / 1e6 if not dy_sub.empty else 9.4
+    st_m = float(st_sub["hashes"].mean()) / 1e6 if not st_sub.empty else 8.39
+
+    ylo_r, yhi_r, yticks_r = nice_linear_ticks(0.0, max(max_dy_m * 1.25, 11.0), 6, "{:.1f}M")
     num_th = max(len(st_sub), len(dy_sub), 1)
-    ylo_r, yhi_r, yticks_r = nice_linear_ticks(0.0, max_th_m, 6, "{:.1f}M")
     xticks_r = [(float(t), str(t)) for t in range(0, num_th, 2)]
     mx_r, my_r = c.draw_axes_ticks(rect_r, xticks_r, yticks_r, -0.5, num_th - 0.5, ylo_r, yhi_r)
 
-    if num_th == 32:
-        bx_split = mx_r(23.5)
+    if num_th == 32 and not dy_sub.empty:
+        # Locate actual step boundary where dynamic thread hashes cross static mean
+        above_idx = dy_sub[dy_sub["hashes"] / 1e6 > st_m].index
+        split_pos = float(above_idx[0]) - 0.5 if len(above_idx) > 0 else 15.5
+        bx_split = mx_r(split_pos)
         c.draw.line([bx_split, c.S(115), bx_split, c.S(610)], fill=PALETTE["purple"], width=c.S(1.8))
-        c.draw.text((mx_r(5.0), c.S(125)), "Nhóm luồng tốc độ thấp (~5.7M/luồng)", fill=PALETTE["purple"], font=c.font_annot)
-        c.draw.text((mx_r(24.0), c.S(125)), "Nhóm luồng nhanh\n(~15.3M = 2.7x)", fill=PALETTE["purple"], font=c.font_annot)
+        c.draw.text((mx_r(1.0), c.S(125)), f"Nhóm E-core / SMT (~{min_dy_m:.2f}M/luồng)", fill=PALETTE["purple"], font=c.font_annot)
+        c.draw.text((bx_split + c.S(8), c.S(125)), f"Nhóm P-core ưu tiên (~{max_dy_m:.2f}M/luồng)", fill=PALETTE["purple"], font=c.font_annot)
 
     if not dy_sub.empty:
         c.plot_line(list(range(len(st_sub))), (st_sub["hashes"] / 1e6).tolist(), mx_r, my_r, PALETTE["red"], dashed=True, marker_r=3.0)
@@ -722,11 +742,11 @@ def make_fig6_scheduling_hybrid(results_dir: Path, charts_dir: Path):
         c.plot_line(list(range(len(dy_sub))), (dy_sub["hashes"] / 1e6).tolist(), mx_r, my_r, PALETTE["green"], marker_r=3.4)
 
     c.draw_legend(
-        772, 185,
+        775, 495,
         [
-            ("schedule(static): Ép đều 8.39M -> Luồng nhanh phải chờ", PALETTE["red"], True),
-            ("schedule(dynamic, 16384): Tự cân bằng 5.7M vs 15.3M", PALETTE["green"], False),
-            ("schedule(guided, 4096): Cân bằng tương đương Dynamic", PALETTE["teal"], False),
+            (f"schedule(static): Chia cứng {st_m:.2f}M -> P-core phải chờ E-core", PALETTE["red"], True),
+            (f"schedule(dynamic, 16384): Tự cân bằng {min_dy_m:.2f}M .. {max_dy_m:.2f}M", PALETTE["green"], False),
+            ("schedule(guided, 4096): Khối giảm dần, về đích đồng thời", PALETTE["teal"], False),
         ],
     )
 
@@ -751,30 +771,34 @@ def make_fig7_affinity_and_difficulty(results_dir: Path, charts_dir: Path):
         "Bên trái: Ảnh hưởng gắn luồng phần cứng (dynamic schedule) | Bên phải: Quy luật hàm mũ 2^d theo số bit 0 dẫn đầu (16..30 bits)",
     )
 
-    # Left Panel: Thread Affinity (Dynamic Schedule across thread counts)
+    # Left Panel: Thread Affinity (Dynamic Schedule + Static contrast on close_cores)
     rect_l = (85, 115, 650, 620)
-    c.draw_panel_box(rect_l, "A. Ảnh hưởng Thread Affinity tới Hashrate (MH/s)", "Số luồng OpenMP (p)", "Hashrate (MH/s)")
+    c.draw_panel_box(rect_l, "A. Ảnh hưởng Thread Affinity & Lịch Chia việc (MH/s)", "Số luồng OpenMP (p)", "Hashrate (MH/s)")
     dyn_aff = df_aff[df_aff["schedule"] == "dynamic"].copy()
-    t_vals = sorted(dyn_aff["threads"].unique())
+    t_vals = sorted(df_aff["threads"].unique())
     xticks_l = [(float(t), str(t)) for t in t_vals]
-    ylo_l, yhi_l, yticks_l = nice_linear_ticks(0.0, dyn_aff["hashrate_mhs"].max() * 1.12, 7, "{:.0f}")
+    ylo_l, yhi_l, yticks_l = nice_linear_ticks(0.0, df_aff["hashrate_mhs"].max() * 1.18, 7, "{:.0f}")
     mx_l, my_l = c.draw_axes_ticks(rect_l, xticks_l, yticks_l, min(t_vals) - 1.5, max(t_vals) + 1.5, ylo_l, yhi_l)
 
     aff_styles = [
-        ("default_os",     "Mặc định HĐH (OMP_PROC_BIND=false)", PALETTE["gray"]),
-        ("close_cores",    "close + OMP_PLACES=cores",           PALETTE["blue"]),
-        ("spread_cores",   "spread + OMP_PLACES=cores",          PALETTE["green"]),
-        ("close_threads",  "close + OMP_PLACES=threads",         PALETTE["orange"]),
-        ("spread_threads", "spread + OMP_PLACES=threads",        PALETTE["purple"]),
+        ("default_os",    "dynamic", "Mặc định HĐH (dynamic)",            PALETTE["gray"],   False),
+        ("close_cores",   "dynamic", "close + cores (dynamic - Đỉnh 24T)", PALETTE["blue"],   False),
+        ("close_cores",   "static",  "close + cores (static - Lệch tải)",  PALETTE["red"],    True),
+        ("spread_cores",  "dynamic", "spread + cores (dynamic)",           PALETTE["green"],  False),
+        ("close_threads", "dynamic", "close + threads (dynamic)",          PALETTE["orange"], False),
     ]
     leg_l = []
-    for key, lbl, col in aff_styles:
-        s = dyn_aff[dyn_aff["affinity_label"] == key].sort_values("threads")
+    for key, sched_name, lbl, col, is_dash in aff_styles:
+        s = df_aff[(df_aff["affinity_label"] == key) & (df_aff["schedule"] == sched_name)].sort_values("threads")
         if s.empty:
             continue
-        c.plot_line(s["threads"].tolist(), s["hashrate_mhs"].tolist(), mx_l, my_l, col)
-        leg_l.append((lbl, col, False))
-    c.draw_legend(100, 130, leg_l)
+        c.plot_line(s["threads"].tolist(), s["hashrate_mhs"].tolist(), mx_l, my_l, col, dashed=is_dash)
+        leg_l.append((lbl, col, is_dash))
+
+    peak_aff = df_aff.loc[df_aff["hashrate_mhs"].idxmax()]
+    px_a, py_a = mx_l(float(peak_aff["threads"])), my_l(float(peak_aff["hashrate_mhs"]))
+    c.draw.text((px_a - c.S(48), py_a - c.S(20)), f"Đỉnh {peak_aff['hashrate_mhs']:.1f} MH/s", fill=PALETTE["blue"], font=c.font_annot)
+    c.draw_legend(98, 126, leg_l)
 
     # Right Panel: Difficulty Scaling (Log10 Mining Time vs Leading Zero Bits d = 16..30)
     rect_r = (755, 115, 1320, 620)
